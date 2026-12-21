@@ -1,0 +1,97 @@
+name: Install ChatGPT Video Studio files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract and validate project package
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          import json
+          import py_compile
+
+          archive = Path("chatgpt-video-studio.zip")
+          if not archive.is_file():
+              raise SystemExit("chatgpt-video-studio.zip is missing from the repository root")
+
+          with ZipFile(archive) as z:
+              names = z.namelist()
+              for name in names:
+                  p = PurePosixPath(name)
+                  if p.is_absolute() or ".." in p.parts:
+                      raise SystemExit(f"Unsafe archive path: {name}")
+              required = {
+                  "README.md",
+                  ".github/workflows/render.yml",
+                  "scripts/render.py",
+                  "scripts/validate.py",
+                  "jobs/hello.json",
+              }
+              missing = required.difference(names)
+              if missing:
+                  raise SystemExit("Archive is missing required files: " + ", ".join(sorted(missing)))
+              z.extractall(".")
+
+          for p in Path("jobs").glob("*.json"):
+              json.loads(p.read_text(encoding="utf-8"))
+          json.loads(Path("engines/remotion/package.json").read_text(encoding="utf-8"))
+
+          for p in [
+              Path("scripts/render.py"),
+              Path("scripts/validate.py"),
+              Path("engines/ffmpeg/render.py"),
+              Path("engines/blender/render.py"),
+              Path("engines/manim/scenes.py"),
+          ]:
+              py_compile.compile(str(p), doraise=True)
+
+          for required_file in [
+              ".github/workflows/render.yml",
+              "README.md",
+              "requirements.txt",
+              "scripts/render.py",
+              "scripts/validate.py",
+              "engines/remotion/src/index.tsx",
+              "engines/remotion/src/Root.tsx",
+              "engines/remotion/src/Video.tsx",
+          ]:
+              if not Path(required_file).is_file():
+                  raise SystemExit(f"Extraction did not produce {required_file}")
+
+          archive.unlink()
+          print("Project extracted and source/config validation passed.")
+          PY
+
+      - name: Commit extracted project files
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+          else
+            git commit -m "Install ChatGPT Video Studio project files"
+            git push origin HEAD:main
+          fi
+
+      - name: Show installed project structure
+        run: |
+          echo "Installed workflow:"
+          test -f .github/workflows/render.yml
+          echo "Core files:"
+          find engines jobs scripts -type f | sort
