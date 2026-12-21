@@ -1,0 +1,12 @@
+{
+  "title": "ChatGPT Video Studio",
+  "engine": "ffmpeg",
+  "duration": 5,
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "background": "#10131f",
+  "accent": "#d8bd83",
+  "headline": "MAKE IT MOVE",
+  "subtitle": "Your first cloud-rendered video"
+}

@@ -1,0 +1,8 @@
+output/
+.cache/
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+engines/remotion/out/
+media/
