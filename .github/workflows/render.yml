@@ -85,7 +85,8 @@ jobs:
 
       - name: Install Blender engine
         if: steps.resolve.outputs.engine == 'blender'
-        run: sudo apt-get install -y blender
+        run: |
+          sudo apt-get install -y blender libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libegl1 libegl-mesa0 libgl1-mesa-dri libgles2
 
       - name: Install Manim engine dependencies
         if: steps.resolve.outputs.engine == 'manim'
