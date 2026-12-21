@@ -27,6 +27,9 @@ on:
       - jobs/manim-demo.json
       - jobs/remotion-demo.json
       - engines/blender/render.py
+      - scripts/render.py
+      - engines/manim/scenes.py
+      - engines/remotion/src/Video.tsx
 
 permissions:
   contents: read
