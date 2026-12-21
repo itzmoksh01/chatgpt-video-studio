@@ -8,9 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def run(cmd, cwd=None):
+def run(cmd, cwd=None, env=None):
     print("+", " ".join(map(str, cmd)), flush=True)
-    subprocess.run(list(map(str, cmd)), cwd=cwd, check=True)
+    subprocess.run(list(map(str, cmd)), cwd=cwd, env=env, check=True)
 
 def main():
     ap = argparse.ArgumentParser()
@@ -53,7 +53,7 @@ def main():
         env.update({"STUDIO_OUTPUT": str(output), "STUDIO_WIDTH": str(job.get("width", 1280)),
                     "STUDIO_HEIGHT": str(job.get("height", 720)), "STUDIO_FPS": str(job.get("fps", 24)),
                     "STUDIO_DURATION": str(job.get("duration", 4))})
-        run(["blender", "-b", "--python", ROOT / "engines/blender/render.py"], cwd=ROOT)
+        run(["blender", "-b", "--python", ROOT / "engines/blender/render.py"], cwd=ROOT, env=env)
     elif engine == "manim":
         media = ROOT / "output/manim-media"
         run(["manim", "-ql" if args.quality == "preview" else "-qh",
