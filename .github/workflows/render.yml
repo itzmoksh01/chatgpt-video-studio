@@ -20,18 +20,25 @@ on:
         default: preview
         type: choice
         options: [preview, final]
+  push:
+    paths:
+      - jobs/.cloud-render-trigger
 
 permissions:
   contents: read
 
 concurrency:
-  group: video-render-${{ github.ref }}-${{ inputs.project }}
+  group: video-render-${{ github.ref }}-${{ inputs.project || 'jobs/hello.json' }}
   cancel-in-progress: false
 
 jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    env:
+      PROJECT: ${{ inputs.project || 'jobs/hello.json' }}
+      ENGINE_OVERRIDE: ${{ inputs.engine_override || 'auto' }}
+      QUALITY: ${{ inputs.quality || 'preview' }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -41,43 +48,70 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Set up Node
+      - name: Resolve engine
+        id: resolve
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          from pathlib import Path
+          project = Path(os.environ["PROJECT"])
+          if not project.is_file() or ".." in project.parts or project.is_absolute():
+              raise SystemExit(f"Invalid or missing job file: {project}")
+          job = json.loads(project.read_text(encoding="utf-8"))
+          engine = os.environ["ENGINE_OVERRIDE"]
+          if engine == "auto":
+              engine = job.get("engine", "ffmpeg")
+          if engine not in {"ffmpeg", "blender", "manim", "remotion"}:
+              raise SystemExit(f"Unsupported engine: {engine}")
+          print(f"engine={engine}")
+          print(f"project={project.as_posix()}")
+          print(f"quality={os.environ['QUALITY']}")
+          PY
+
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          ffmpeg -version | head -n 1
+
+      - name: Install common Python dependency
+        run: |
+          python -m pip install --upgrade pip
+          pip install "Pillow>=10,<13"
+
+      - name: Install Blender engine
+        if: steps.resolve.outputs.engine == 'blender'
+        run: sudo apt-get install -y blender
+
+      - name: Install Manim engine dependencies
+        if: steps.resolve.outputs.engine == 'manim'
+        run: |
+          sudo apt-get install -y libcairo2-dev libpango1.0-dev pkg-config
+          pip install "manim>=0.18,<0.20"
+
+      - name: Set up Node for Remotion
+        if: steps.resolve.outputs.engine == 'remotion'
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Install render tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg blender fonts-dejavu-core libcairo2-dev libpango1.0-dev pkg-config
-          ffmpeg -version | head -n 1
-          blender --version
-
-      - name: Install Python engines
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Install Remotion
+      - name: Install Remotion and browser
+        if: steps.resolve.outputs.engine == 'remotion'
         run: |
           cd engines/remotion
           npm install
           npx remotion browser ensure
 
-      - name: Render
-        env:
-          PROJECT: ${{ inputs.project }}
-          ENGINE_OVERRIDE: ${{ inputs.engine_override }}
-          QUALITY: ${{ inputs.quality }}
+      - name: Render video
         run: |
           mkdir -p output
           python scripts/render.py --project "$PROJECT" --engine "$ENGINE_OVERRIDE" --quality "$QUALITY" --output-dir output
 
-      - name: Validate output
+      - name: Validate rendered video
         if: always()
         run: python scripts/validate.py output
 
-      - name: Upload video artifact
+      - name: Upload render artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
