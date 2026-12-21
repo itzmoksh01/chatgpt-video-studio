@@ -76,11 +76,23 @@ def main():
         shutil.copy2(max(candidates, key=lambda p: p.stat().st_mtime), output)
     elif engine == "remotion":
         remotion_dir = ROOT / "engines/remotion"
-        run(["npx", "remotion", "render", "src/index.tsx", "StudioVideo", output,
-             "--codec", "h264", "--width", job.get("width", 1080),
-             "--height", job.get("height", 1920), "--fps", job.get("fps", 30),
-             "--duration", int(float(job.get("duration", 6)) * int(job.get("fps", 30)))],
-            cwd=remotion_dir)
+        props_path = out_dir / f"{job_path.stem}-{engine}.props.json"
+        props = {
+            "headline": job.get("headline", job.get("title", "MAKE IT MOVE")),
+            "subtitle": job.get("subtitle", "A visual story, built frame by frame."),
+            "accent": job.get("accent", "#d8bd83"),
+            "background": job.get("background", "#10131f"),
+            "brand": job.get("brand", "CHATGPT VIDEO STUDIO"),
+        }
+        props_path.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+        try:
+            run(["npx", "remotion", "render", "src/index.tsx", "StudioVideo", output,
+                 "--codec", "h264", "--width", job.get("width", 1080),
+                 "--height", job.get("height", 1920), "--fps", job.get("fps", 30),
+                 "--duration", int(float(job.get("duration", 6)) * int(job.get("fps", 30))),
+                 "--props", props_path], cwd=remotion_dir)
+        finally:
+            props_path.unlink(missing_ok=True)
 
     if not output.exists() or output.stat().st_size < 1024:
         raise SystemExit(f"Render output missing or suspiciously small: {output}")
