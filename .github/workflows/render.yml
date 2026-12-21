@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: video-render-${{ github.ref }}-${{ inputs.project || 'jobs/hello.json' }}
+  group: video-render-${{ github.ref }}-${{ github.event.inputs.project || 'jobs/hello.json' }}
   cancel-in-progress: false
 
 jobs:
@@ -36,9 +36,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      PROJECT: ${{ inputs.project || 'jobs/hello.json' }}
-      ENGINE_OVERRIDE: ${{ inputs.engine_override || 'auto' }}
-      QUALITY: ${{ inputs.quality || 'preview' }}
+      PROJECT: ${{ github.event.inputs.project || 'jobs/hello.json' }}
+      ENGINE_OVERRIDE: ${{ github.event.inputs.engine_override || 'auto' }}
+      QUALITY: ${{ github.event.inputs.quality || 'preview' }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
