@@ -26,6 +26,7 @@ on:
       - jobs/blender-demo.json
       - jobs/manim-demo.json
       - jobs/remotion-demo.json
+      - engines/blender/render.py
 
 permissions:
   contents: read
