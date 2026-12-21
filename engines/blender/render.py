@@ -1,19 +1,26 @@
 import bpy
 import math
 import os
+import shutil
+import subprocess
+from pathlib import Path
 from mathutils import Vector
 
-out = os.environ.get("STUDIO_OUTPUT", "output/blender-demo.mp4")
+out = Path(os.environ.get("STUDIO_OUTPUT", "output/blender-demo.mp4")).resolve()
 width = int(os.environ.get("STUDIO_WIDTH", "1280"))
 height = int(os.environ.get("STUDIO_HEIGHT", "720"))
 fps = int(os.environ.get("STUDIO_FPS", "24"))
 duration = float(os.environ.get("STUDIO_DURATION", "4"))
 frames = max(2, int(fps * duration))
 
+out.parent.mkdir(parents=True, exist_ok=True)
+frame_dir = out.parent / f"{out.stem}_frames"
+frame_dir.mkdir(parents=True, exist_ok=True)
+
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
 
-# A procedural studio scene: animated metallic cube, floor, camera and soft lights.
+# Procedural studio scene: animated metallic cube, floor, camera and soft lights.
 bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -1.15))
 floor = bpy.context.object
 floor.name = "Studio Floor"
@@ -64,12 +71,12 @@ scene.render.fps = fps
 scene.render.resolution_x = width
 scene.render.resolution_y = height
 scene.render.resolution_percentage = 100
-scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items.keys() else "BLENDER_EEVEE"
-scene.render.image_settings.file_format = "FFMPEG"
-scene.render.ffmpeg.format = "MPEG4"
-scene.render.ffmpeg.codec = "H264"
-scene.render.ffmpeg.constant_rate_factor = "MEDIUM"
-scene.render.filepath = out
+
+# Render still frames and let FFmpeg encode the MP4. This avoids Blender's
+# version-dependent FFMPEG image-format enum and keeps video muxing explicit.
+scene.render.image_settings.file_format = "PNG"
+scene.render.image_settings.color_mode = "RGB"
+scene.render.filepath = str(frame_dir / "frame_")
 scene.render.film_transparent = False
 scene.world.color = (0.025, 0.025, 0.04)
 scene.view_settings.view_transform = "Standard"
@@ -81,10 +88,34 @@ cube.keyframe_insert(data_path="rotation_euler", frame=frames)
 cube.location.z = 0
 cube.keyframe_insert(data_path="location", frame=1)
 cube.location.z = 0.35
-cube.keyframe_insert(data_path="location", frame=frames//2)
+cube.keyframe_insert(data_path="location", frame=frames // 2)
 cube.location.z = 0
 cube.keyframe_insert(data_path="location", frame=frames)
 
-scene.render.image_settings.color_mode = "RGB"
 bpy.ops.render.render(animation=True)
-print("BLENDER_RENDER_COMPLETE", out)
+
+expected_last = frame_dir / f"frame_{frames:04d}.png"
+if not expected_last.is_file():
+    raise RuntimeError(f"Expected final rendered frame is missing: {expected_last}")
+
+cmd = [
+    "ffmpeg", "-y",
+    "-framerate", str(fps),
+    "-start_number", "1",
+    "-i", str(frame_dir / "frame_%04d.png"),
+    "-frames:v", str(frames),
+    "-c:v", "libx264",
+    "-preset", "medium",
+    "-crf", "20",
+    "-pix_fmt", "yuv420p",
+    "-movflags", "+faststart",
+    str(out),
+]
+print("+", " ".join(cmd), flush=True)
+subprocess.run(cmd, check=True)
+
+if not out.is_file() or out.stat().st_size < 1024:
+    raise RuntimeError(f"FFmpeg did not create a valid MP4: {out}")
+
+shutil.rmtree(frame_dir)
+print(f"BLENDER_RENDER_COMPLETE={out} ({out.stat().st_size} bytes)")
