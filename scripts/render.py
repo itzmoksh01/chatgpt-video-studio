@@ -56,8 +56,20 @@ def main():
         run(["blender", "-b", "--python", ROOT / "engines/blender/render.py"], cwd=ROOT, env=env)
     elif engine == "manim":
         media = ROOT / "output/manim-media"
+        env = os.environ.copy()
+        env.update({
+            "STUDIO_DURATION": str(job.get("duration", 5)),
+            "STUDIO_HEADLINE": str(job.get("headline", job.get("title", "IDEA → MOTION"))),
+            "STUDIO_SUBTITLE": str(job.get("subtitle", "A visual story, built frame by frame.")),
+            "STUDIO_BACKGROUND": str(job.get("background", "#10131f")),
+            "STUDIO_ACCENT": str(job.get("accent", "#d8bd83")),
+        })
         run(["manim", "-ql" if args.quality == "preview" else "-qh",
-             "--media_dir", media, ROOT / "engines/manim/scenes.py", "StudioScene"], cwd=ROOT)
+             "--resolution", f"{job.get('width', 1280)},{job.get('height', 720)}",
+             "--fps", str(job.get("fps", 30)),
+             "--format", "mp4",
+             "--media_dir", media, ROOT / "engines/manim/scenes.py", "StudioScene"],
+            cwd=ROOT, env=env)
         candidates = list(media.rglob("StudioScene.mp4"))
         if not candidates:
             raise SystemExit("Manim completed but StudioScene.mp4 was not found.")
