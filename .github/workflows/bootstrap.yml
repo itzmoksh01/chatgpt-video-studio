@@ -15,7 +15,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Extract and validate project package
+      - name: Extract, patch and validate project package
         shell: bash
         run: |
           python - <<'PY'
@@ -46,9 +46,36 @@ jobs:
                   raise SystemExit("Archive is missing required files: " + ", ".join(sorted(missing)))
               z.extractall(".")
 
+          # Apply compatibility fixes before the first user-facing render.
+          workflow_path = Path(".github/workflows/render.yml")
+          workflow = workflow_path.read_text(encoding="utf-8")
+          workflow = workflow.replace(
+              "          cache: npm\n          cache-dependency-path: engines/remotion/package-lock.json\n",
+              ""
+          )
+          workflow = workflow.replace(
+              "sudo apt-get install -y ffmpeg blender fonts-dejavu-core",
+              "sudo apt-get install -y ffmpeg blender fonts-dejavu-core libcairo2-dev libpango1.0-dev pkg-config"
+          )
+          workflow = workflow.replace(
+              "npx remotion browser install chromium",
+              "npx remotion browser ensure"
+          )
+          workflow_path.write_text(workflow, encoding="utf-8")
+
+          package_path = Path("engines/remotion/package.json")
+          package = package_path.read_text(encoding="utf-8").replace("4.0.280", "4.0.550")
+          package_path.write_text(package, encoding="utf-8")
+
+          render_path = Path("scripts/render.py")
+          render_code = render_path.read_text(encoding="utf-8").replace(
+              "--duration-in-frames", "--duration"
+          )
+          render_path.write_text(render_code, encoding="utf-8")
+
           for p in Path("jobs").glob("*.json"):
               json.loads(p.read_text(encoding="utf-8"))
-          json.loads(Path("engines/remotion/package.json").read_text(encoding="utf-8"))
+          json.loads(package_path.read_text(encoding="utf-8"))
 
           for p in [
               Path("scripts/render.py"),
@@ -73,7 +100,7 @@ jobs:
                   raise SystemExit(f"Extraction did not produce {required_file}")
 
           archive.unlink()
-          print("Project extracted and source/config validation passed.")
+          print("Project extracted, compatibility patches applied, and source/config validation passed.")
           PY
 
       - name: Commit extracted project files
