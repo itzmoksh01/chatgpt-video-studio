@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: video-render-${{ github.ref }}-${{ github.event.inputs.project || 'jobs/hello.json' }}
+  group: video-render-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
